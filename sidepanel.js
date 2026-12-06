@@ -291,15 +291,16 @@ let previewVersion = 0;
 async function preview() {
   const version = ++previewVersion;
   try {
-    const { count, newCount, mergedCount = 0 } = await rpc('preview', { options: options() });
+    const { count, newCount, mergedCount = 0, emptyDuplicates = 0 } = await rpc('preview', { options: options() });
     if (version !== previewVersion) return;
     const willClose = $('input[name=after]:checked').value === 'close';
-    $('#save-button').textContent = !count ? 'No tabs to import'
+    $('#save-button').textContent = !count && emptyDuplicates ? `Remove ${emptyDuplicates} extra empty tab${emptyDuplicates === 1 ? '' : 's'}`
+      : !count ? 'No tabs to import'
       : !newCount && mergedCount ? `Join ${mergedCount + 1} collections${willClose ? ` · close ${count} tabs` : ''}`
       : !newCount && willClose ? `Close ${count} already saved tab${count === 1 ? '' : 's'}`
       : !newCount ? 'All tabs already saved'
       : `${$('#grouping').value === 'existing' ? 'Add' : 'Import'} ${newCount} new tab${newCount === 1 ? '' : 's'}${count > newCount ? ` · ${count - newCount} already saved` : ''}`;
-    $('#save-button').disabled = count === 0 || (newCount === 0 && mergedCount === 0 && !willClose);
+    $('#save-button').disabled = (count === 0 && emptyDuplicates === 0) || (newCount === 0 && mergedCount === 0 && !willClose);
     $('#import-error').hidden = true;
   } catch (error) { $('#import-error').textContent = error.message; $('#import-error').hidden = false; $('#save-button').disabled = true; $('#save-button').textContent = 'Unable to import'; }
 }
@@ -335,7 +336,7 @@ async function showImportResult(result, selected) {
   for (const id of result.groupIds || []) collapsed.delete(id);
   await refresh();
   document.getElementById(`group-${result.groupIds?.[0]}`)?.scrollIntoView({ block: 'nearest' });
-  toast(`${result.saved ? selected.grouping === 'existing' ? `Added ${result.saved} new tabs to your collection.` : `Saved ${result.saved} new tabs.` : 'All imported links were already saved; no duplicates added.'}${result.merged ? ` Joined ${result.merged + 1} collections.` : ''}${selected.closeTabs ? ` Closed ${result.closed} tabs.${result.skipped ? ` ${result.skipped} tabs changed or couldn't be closed.` : ''}` : ''}`);
+  toast(`${!result.saved && !result.closed && !result.merged && result.cleaned ? 'Kept one empty new tab per window.' : result.saved ? selected.grouping === 'existing' ? `Added ${result.saved} new tabs to your collection.` : `Saved ${result.saved} new tabs.` : 'All imported links were already saved; no duplicates added.'}${result.merged ? ` Joined ${result.merged + 1} collections.` : ''}${selected.closeTabs && result.closed ? ` Closed ${result.closed} tabs.` : ''}${result.cleaned ? ` Removed ${result.cleaned} extra empty tab${result.cleaned === 1 ? '' : 's'}.` : ''}${selected.closeTabs && result.skipped ? ` ${result.skipped} tabs changed or couldn't be closed.` : ''}`);
 }
 $('#quick-import-button').onclick = async () => {
   const button = $('#quick-import-button');

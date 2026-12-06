@@ -256,6 +256,11 @@ try {
   await expect(panel.locator('.group-name').first()).toHaveText('Old shared group');
   const quickPage = await context.newPage(); await quickPage.goto(`${origin}/quick-import`);
   const pinnedQuickPage = await context.newPage(); await pinnedQuickPage.goto(`${origin}/quick-pinned`);
+  const quickWindowId = await worker.evaluate(async url => {
+    const tab = (await chrome.tabs.query({})).find(item => item.url === url);
+    for (let index = 0; index < 3; index++) await chrome.tabs.create({ windowId: tab.windowId, url: 'chrome://newtab/' });
+    return tab.windowId;
+  }, quickPage.url());
   await worker.evaluate(async url => {
     const tab = (await chrome.tabs.query({})).find(item => item.url === url);
     await chrome.tabs.update(tab.id, { pinned: true });
@@ -270,6 +275,7 @@ try {
   await panel.locator('#quick-import-button').click();
   await expect(panel.locator('#import-dialog')).not.toBeVisible();
   await expect.poll(() => quickPage.isClosed()).toBe(true);
+  await expect.poll(() => worker.evaluate(async windowId => (await chrome.tabs.query({ windowId })).filter(tab => tab.url === 'chrome://newtab/').length, quickWindowId)).toBe(1);
   assert.equal(pinnedQuickPage.isClosed(), false, 'quick import skips pinned tabs');
   assert.equal(await panel.evaluate(async () => {
     const groups = await (await import('./db.js')).readAll();
@@ -277,6 +283,13 @@ try {
       && !groups.some(group => group.tabs.some(tab => tab.url.endsWith('/quick-pinned')))
       && !groups.some(group => group.name === 'Not the quick-import default');
   }), true, 'quick import uses fixed defaults, not the last dialog selections');
+  await worker.evaluate(async windowId => {
+    await chrome.tabs.create({ windowId, url: 'chrome://newtab/' });
+    await chrome.tabs.create({ windowId, url: 'chrome://newtab/' });
+  }, quickWindowId);
+  await panel.locator('#quick-import-button').click();
+  await expect.poll(() => worker.evaluate(async windowId => (await chrome.tabs.query({ windowId })).filter(tab => tab.url === 'chrome://newtab/').length, quickWindowId)).toBe(1);
+  await expect(panel.locator('#toast')).toContainText('Removed 2 extra empty tabs');
   const overflow = await panel.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   assert.equal(overflow, false, 'no narrow-panel horizontal overflow');
   assert.equal(await panel.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth), 'thin');
@@ -293,7 +306,7 @@ try {
   assert.ok((await persisted.evaluate(async () => (await (await import('./db.js')).readAll()).find(group => group.name === 'Unused fixture').tabs.at(-1).url)).endsWith('/legacy-b'));
   await persisted.locator('#view-stale').click();
   await expect(persisted.locator('.tab-row')).toHaveCount(0);
-  console.log('PASS: actual extension import/keep/close, one-click quick import defaults, grouping, search, rename, reopening, local favicons, export/restore/delete, narrow layout, pinned default, Open all, middle-click removal, unused-tab cleanup, direct dragging with edge scrolling, and persistence after browser restart.');
+  console.log('PASS: actual extension import/keep/close, one-click quick import defaults, duplicate empty-new-tab cleanup, grouping, search, rename, reopening, local favicons, export/restore/delete, narrow layout, pinned default, Open all, middle-click removal, unused-tab cleanup, direct dragging with edge scrolling, and persistence after browser restart.');
 } finally {
   if (context) await context.close();
   server.close();

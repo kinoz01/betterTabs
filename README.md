@@ -42,7 +42,7 @@ URLs, page titles, group names, timestamps, pinned-tab metadata, and small favic
 
 Only metadata is loaded when showing the library; favicons are loaded as they come into view. Large collections and long collection lists render in batches. The background service worker is event-driven and can sleep when idle. Closing imported tabs is what frees their page memory; keeping them open continues to use normal tab memory.
 
-Data is committed before tabs are closed. If writing fails, no tabs are closed. If a tab navigates during an import, it stays open because its new page was not saved. A blank tab is left when necessary to keep an affected window open. New-tab pages, private tabs, and unsupported URLs are skipped. Cached favicons are copied from Chrome locally; missing ones use a letter placeholder.
+Data is committed before tabs are closed. If writing fails, no tabs are closed. If a tab navigates during an import, it stays open because its new page was not saved. When you choose to close imported tabs, the extension leaves one empty Chrome new tab per window and removes extra empty new tabs. It never removes pinned new tabs this way. New-tab pages, private tabs, and unsupported URLs are skipped when saving. Cached favicons are copied from Chrome locally; missing ones use a letter placeholder.
 
 Your saved library survives normal browser and computer restarts. Removing the extension, deleting its Chrome profile, or clearing its extension storage removes the library. Export a backup if you need a separate disk copy. Backups contain browsing URLs and titles, so keep them somewhere private.
 

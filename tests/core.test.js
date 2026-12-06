@@ -54,9 +54,10 @@ globalThis.chrome = {
   tabs: {
     query: async ({ windowId } = {}) => liveTabs.filter(t => windowId === undefined || t.windowId === windowId).map(t => ({ ...t })),
     get: async id => liveTabs.find(tab => tab.id === id),
-    create: async ({ windowId, url }) => { blankCreated++; liveTabs.push({ id: 999, windowId, url }); },
+    create: async ({ windowId, url }) => { blankCreated++; liveTabs.push({ id: 999, windowId, url, active: true }); },
     remove: async id => {
-      assert.ok((await readAll()).some(group => group.tabs.some(tab => tab.url === liveTabs.find(t => t.id === id).url)), 'must commit saved URL before closing');
+      const tab = liveTabs.find(item => item.id === id);
+      if (isSaveable(tab.url)) assert.ok((await readAll()).some(group => group.tabs.some(saved => saved.url === tab.url)), 'must commit saved URL before closing');
       removed.push(id); liveTabs = liveTabs.filter(tab => tab.id !== id);
     }
   }
@@ -113,6 +114,37 @@ test('close import commits first, closes duplicates and preserves a blank window
   await reset();
   const result = await importTabs({ scope: 'all', closeTabs: true, includePinned: true });
   assert.equal(result.saved, 3); assert.equal(result.closed, 4); assert.equal(blankCreated, 1);
+});
+test('close import keeps one existing new tab per window and removes extra empty tabs', async () => {
+  await reset();
+  liveTabs.push(
+    { id: 20, windowId: 10, url: 'chrome://newtab/', active: false },
+    { id: 21, windowId: 10, url: 'chrome://newtab/', active: true },
+    { id: 22, windowId: 10, url: 'chrome://newtab/', active: false },
+    { id: 23, windowId: 10, url: 'chrome://newtab/', pinned: true },
+    { id: 30, windowId: 11, url: 'https://other-window.test/', title: 'Other window', groupId: -1 },
+    { id: 31, windowId: 11, url: 'chrome://newtab/' },
+    { id: 32, windowId: 11, url: 'chrome://newtab/' }
+  );
+  const result = await importTabs({ scope: 'all', closeTabs: true, includePinned: true });
+  assert.equal(result.cleaned, 3);
+  assert.equal(blankCreated, 0);
+  assert.deepEqual(liveTabs.filter(tab => tab.windowId === 10 && tab.url === 'chrome://newtab/').map(tab => tab.id), [21, 23]);
+  assert.equal(liveTabs.filter(tab => tab.windowId === 11 && tab.url === 'chrome://newtab/').length, 1);
+});
+test('empty-tab-only import cleans duplicates but keep-open import leaves them', async () => {
+  await reset();
+  liveTabs = [
+    { id: 40, windowId: 10, url: 'chrome://newtab/' },
+    { id: 41, windowId: 10, url: 'chrome://newtab/', active: true },
+    { id: 42, windowId: 10, url: 'chrome://newtab/' }
+  ];
+  assert.equal((await handle({ type: 'preview', options: { scope: 'all', closeTabs: true } })).emptyDuplicates, 2);
+  await assert.rejects(importTabs({ scope: 'all', closeTabs: false }), /No tabs to import/);
+  assert.equal(liveTabs.length, 3);
+  const result = await importTabs({ scope: 'all', closeTabs: true });
+  assert.equal(result.cleaned, 2);
+  assert.deepEqual(liveTabs.map(tab => tab.id), [41]);
 });
 test('navigation during save leaves the changed tab open', async () => {
   await reset(); navigateDuringCapture = true;

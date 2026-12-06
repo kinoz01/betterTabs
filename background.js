@@ -38,9 +38,39 @@ async function queryTabs(options) {
   return eligibleTabs(await chrome.tabs.query(query), options.includePinned);
 }
 
+const isEmptyNewTab = tab => !tab.pinned && ['chrome://newtab/', 'chrome://new-tab-page/'].includes(tab.pendingUrl || tab.url);
+async function extraNewTabs(options, remove = false) {
+  const query = options.scope === 'all' ? {} : { windowId: options.windowId };
+  const tabs = await chrome.tabs.query(query);
+  const byWindow = new Map();
+  for (const tab of tabs) if (isEmptyNewTab(tab)) {
+    if (!byWindow.has(tab.windowId)) byWindow.set(tab.windowId, []);
+    byWindow.get(tab.windowId).push(tab);
+  }
+  let count = 0;
+  for (const [windowId, blanks] of byWindow) {
+    const keep = blanks.find(tab => tab.active) || blanks[0];
+    for (const tab of blanks) {
+      if (tab.id === keep.id) continue;
+      if (!remove) { count++; continue; }
+      try {
+        const current = await chrome.tabs.get(tab.id);
+        if (!current || current.windowId !== windowId || !isEmptyNewTab(current)) continue;
+        await chrome.tabs.remove(tab.id);
+        count++;
+      } catch { /* A tab that changed or closed during cleanup is left alone. */ }
+    }
+  }
+  return count;
+}
+
 export async function importTabs(options) {
   const tabs = await queryTabs(options);
-  if (!tabs.length) throw new Error('No tabs to import. Open a website and try again.');
+  if (!tabs.length) {
+    const cleaned = options.closeTabs ? await extraNewTabs(options, true) : 0;
+    if (cleaned) return { saved: 0, merged: 0, groups: 0, groupIds: [], closed: 0, skipped: 0, cleaned };
+    throw new Error('No tabs to import. Open a website and try again.');
+  }
   const native = await chrome.tabGroups.query({});
   const incoming = buildGroups(tabs, native, options);
   const existing = await readAll();
@@ -54,6 +84,7 @@ export async function importTabs(options) {
   if (saved || merged) await saveGroups(groups, saved ? await captureIcons(tabs) : [], deletedIds);
   let closed = 0;
   let skipped = 0;
+  let cleaned = 0;
   if (options.closeTabs) {
     // Leave a blank tab in each affected window when every tab is being put away.
     const windows = [...new Set(tabs.map(tab => tab.windowId))];
@@ -73,18 +104,20 @@ export async function importTabs(options) {
         } catch { skipped++; }
       }
     }
+    cleaned = await extraNewTabs(options, true);
   }
-  return { saved, merged, groups: groups.length, groupIds, closed, skipped };
+  return { saved, merged, groups: groups.length, groupIds, closed, skipped, cleaned };
 }
 
 export async function handle(message) {
   switch (message.type) {
     case 'preview': {
       const tabs = await queryTabs(message.options);
-      if (!tabs.length) return { count: 0, newCount: 0 };
+      const emptyDuplicates = message.options.closeTabs ? await extraNewTabs(message.options) : 0;
+      if (!tabs.length) return { count: 0, newCount: 0, emptyDuplicates };
       const incoming = buildGroups(tabs, await chrome.tabGroups.query({}), message.options);
       const result = reconcileImport(incoming, await readAll(), message.options);
-      return { count: tabs.length, newCount: result.saved, mergedCount: result.merged };
+      return { count: tabs.length, newCount: result.saved, mergedCount: result.merged, emptyDuplicates };
     }
     case 'import': return importTabs(message.options);
     case 'importIntoCollection': return importTabs({ ...message.options, grouping: 'existing' });
