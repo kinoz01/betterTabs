@@ -36,7 +36,7 @@ After changing these files, open `chrome://extensions` and click **Reload** on B
 - **Open all** opens a collection's links immediately, without confirmation.
 - Middle-click (press the mouse wheel) on a saved tab to remove it immediately from the library. This does not close any matching live browser tab.
 - **Unused** lists saved tabs last opened from Better Tabs more than seven days ago. Never-opened tabs count from their save date. Existing records without opening history count from their original collection date. Opening a URL from Better Tabs resets its age across saved copies; visits made outside the extension are not tracked. Delete individual entries or use **Delete listed tabs** to remove all matching entries after confirmation. Search also filters this view.
-- The settings button provides JSON backup export/restore and a link to Chrome's appearance settings. Restore adds collections without replacing existing ones. Favicons are local to this installation and are not included in backups.
+- The settings button provides JSON backup export/restore, a link to Chrome's appearance settings, and **Clear all saved tabs**. Clear removes every saved collection and cached favicon after confirmation; it does not close open browser tabs. Restore adds collections without replacing existing ones. Favicons are local to this installation and are not included in backups.
 
 ## What gets saved
 

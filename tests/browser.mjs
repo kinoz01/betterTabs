@@ -318,7 +318,25 @@ try {
   assert.ok((await persisted.evaluate(async () => (await (await import('./db.js')).readAll()).find(group => group.name === 'Unused fixture').tabs.at(-1).url)).endsWith('/legacy-b'));
   await persisted.locator('#view-stale').click();
   await expect(persisted.locator('.tab-row')).toHaveCount(0);
-  console.log('PASS: actual extension import/keep/close, one-click quick import defaults, duplicate empty-new-tab cleanup, grouping, search, rename, reopening, local favicons, export/restore/delete, narrow layout, pinned default, Open all, middle-click removal, unused-tab cleanup, direct dragging with edge scrolling, and persistence after browser restart.');
+  await persisted.locator('#view-all').click();
+  await expect(persisted.locator('.group')).toHaveCount(5);
+  const openPagesBeforeClear = context.pages().length;
+  await persisted.locator('#settings-button').click();
+  await expect(persisted.locator('#clear-library-button')).toBeEnabled();
+  await persisted.locator('#clear-library-button').click();
+  await expect(persisted.locator('#confirm-title')).toContainText('Clear all');
+  await persisted.locator('#confirm-cancel').click();
+  await expect(persisted.locator('.group')).toHaveCount(5);
+  await persisted.locator('#clear-library-button').click();
+  await persisted.locator('#confirm-ok').click();
+  await expect(persisted.locator('.group')).toHaveCount(0);
+  await expect(persisted.locator('#count')).toHaveText('0 tabs · 0 groups');
+  await expect(persisted.locator('#clear-library-button')).toBeDisabled();
+  assert.equal(context.pages().length, openPagesBeforeClear, 'clearing saved tabs does not close browser tabs');
+  await persisted.locator('#settings-button').click();
+  await persisted.locator('#restore-file').setInputFiles('test-results/backup.json');
+  await expect(persisted.locator('.group')).toHaveCount(2);
+  console.log('PASS: actual extension import/keep/close, one-click quick import defaults, duplicate empty-new-tab cleanup, grouping, search, rename, reopening, local favicons, export/restore/delete, clear library, narrow layout, pinned default, Open all, middle-click removal, unused-tab cleanup, direct dragging with edge scrolling, and persistence after browser restart.');
 } finally {
   if (context) await context.close();
   server.close();

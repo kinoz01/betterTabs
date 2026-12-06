@@ -70,3 +70,15 @@ export async function deleteGroup(id, replacement) {
     tx.onabort = () => reject(tx.error);
   });
 }
+
+export async function clearLibrary() {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['groups', 'icons'], 'readwrite', { durability: 'strict' });
+    tx.objectStore('groups').clear();
+    tx.objectStore('icons').clear();
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error || new Error('Could not clear your saved tabs.'));
+    tx.onerror = () => {};
+  });
+}

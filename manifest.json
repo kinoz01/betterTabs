@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Better Tabs — your tab shelf",
-  "version": "1.5.5",
+  "version": "1.5.6",
   "description": "Put your tabs away, not your ideas. Save grouped tabs locally and return to them from the side panel.",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "tabs", "tabGroups", "favicon", "unlimitedStorage"],

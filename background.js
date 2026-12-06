@@ -1,5 +1,5 @@
 import { buildGroups, eligibleTabs, validateBackup, isStale, reconcileImport } from './model.js';
-import { readAll, readIcon, saveGroups, deleteGroup } from './db.js';
+import { readAll, readIcon, saveGroups, deleteGroup, clearLibrary } from './db.js';
 
 const configure = () => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
 chrome.runtime.onInstalled.addListener(configure);
@@ -168,6 +168,11 @@ export async function handle(message) {
       await saveGroups([group]); return {};
     }
     case 'delete': await deleteGroup(message.id); return {};
+    case 'clearLibrary': {
+      const groups = await readAll();
+      await clearLibrary();
+      return { removed: groups.reduce((count, group) => count + group.tabs.length, 0) };
+    }
     case 'removeTab': {
       const group = (await readAll()).find(item => item.id === message.groupId);
       if (!group) return {};

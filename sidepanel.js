@@ -281,6 +281,7 @@ async function refresh() {
   const data = await readAll();
   if (version !== refreshVersion) return;
   groups = data; render();
+  $('#clear-library-button').disabled = groups.length === 0;
   if (focusedMoveTarget) document.getElementById(focusedMoveTarget)?.focus();
   navigator.storage.estimate().then(({ usage = 0 }) => { $('#disk-size').textContent = usage < 1048576 ? `${Math.max(1, Math.round(usage / 1024))} KB` : `${(usage / 1048576).toFixed(1)} MB`; }).catch(() => {});
 }
@@ -393,6 +394,22 @@ $('#export-button').onclick = async () => {
   } catch (error) { toast(error.message, true); }
 };
 $('#restore-button').onclick = () => $('#restore-file').click();
+$('#clear-library-button').onclick = async () => {
+  try {
+    await refresh();
+    const count = groups.reduce((sum, group) => sum + group.tabs.length, 0);
+    if (!count || !await confirmAction(`Clear all ${count} saved tabs?`, 'Every saved collection and favicon will be removed. Open browser tabs stay open. Export a backup first if you may need these links later.', 'Clear library')) return;
+    const button = $('#clear-library-button');
+    button.disabled = true; button.setAttribute('aria-busy', 'true');
+    try {
+      const result = await rpc('clearLibrary');
+      $('#settings-dialog').close();
+      view = 'all'; $('#search').value = ''; collapsed.clear(); pageLimit = 40;
+      await refresh();
+      toast(`Cleared ${result.removed} saved tab${result.removed === 1 ? '' : 's'}.`);
+    } finally { button.removeAttribute('aria-busy'); button.disabled = groups.length === 0; }
+  } catch (error) { toast(error.message, true); }
+};
 $('#restore-file').onchange = async event => {
   const file = event.target.files[0]; if (!file) return;
   try {

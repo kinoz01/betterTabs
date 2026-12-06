@@ -72,6 +72,19 @@ async function reset() {
   await new Promise(resolve => { const tx = db.transaction(['groups', 'icons'], 'readwrite'); tx.objectStore('groups').clear(); tx.objectStore('icons').clear(); tx.oncomplete = resolve; });
   liveTabs = tabs.map(tab => ({ ...tab })); removed = []; blankCreated = 0; navigateDuringCapture = false;
 }
+test('clear library removes every saved collection and icon without closing browser tabs', async () => {
+  await reset();
+  await saveGroups([
+    { id: 'clear-a', name: 'A', tabs: [{ url: 'https://clear.test/a' }] },
+    { id: 'clear-b', name: 'B', tabs: [{ url: 'https://clear.test/b' }, { url: 'https://clear.test/c' }] }
+  ], [['https://clear.test/a', new Blob(['icon'])]]);
+  const liveIds = liveTabs.map(tab => tab.id);
+  assert.deepEqual(await handle({ type: 'clearLibrary' }), { removed: 3 });
+  assert.deepEqual(await readAll(), []);
+  assert.equal(await readIcon('https://clear.test/a'), undefined);
+  assert.deepEqual(liveTabs.map(tab => tab.id), liveIds);
+  assert.deepEqual(removed, []);
+});
 test('drag moves tabs within and across collections, removes empty sources, and preserves order', async () => {
   await reset();
   await saveGroups([
