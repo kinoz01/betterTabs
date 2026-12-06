@@ -24,9 +24,15 @@ try {
   let worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const extensionId = new URL(worker.url()).host;
   assert.equal(await worker.evaluate(async () => (await chrome.sidePanel.getPanelBehavior()).openPanelOnActionClick), true);
+  assert.equal(await worker.evaluate(async () => (await chrome.commands.getAll()).find(command => command.name === '_execute_action')?.shortcut), 'Alt+X');
   const panel = await context.newPage();
   panel.on('pageerror', error => errors.push(error.message));
   await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+  await expect(panel.locator('#search')).toBeFocused();
+  const panelWindowId = await panel.evaluate(async () => (await chrome.windows.getCurrent()).id);
+  await panel.locator('#view-all').focus();
+  await worker.evaluate(windowId => chrome.runtime.sendMessage({ type: 'focusSearch', windowId }).catch(() => {}), panelWindowId);
+  await expect(panel.locator('#search')).toBeFocused();
   await expect(panel.locator('#empty')).toContainText('A place for your open tabs.');
   await mkdir('test-results', { recursive: true });
   await panel.screenshot({ path: 'test-results/empty.png' });

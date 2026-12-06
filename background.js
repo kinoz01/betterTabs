@@ -6,6 +6,10 @@ chrome.runtime.onInstalled.addListener(configure);
 chrome.runtime.onStartup.addListener(configure);
 configure();
 
+chrome.sidePanel.onOpened?.addListener(({ windowId }) => {
+  chrome.runtime.sendMessage({ type: 'focusSearch', windowId }).catch(() => {});
+});
+
 async function captureIcons(tabs) {
   const urls = [...new Set(tabs.map(tab => tab.pendingUrl || tab.url))];
   const icons = [];
@@ -225,6 +229,7 @@ export async function handle(message) {
 let queue = Promise.resolve();
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return false;
+  if (message.type === 'focusSearch' || message.type === 'changed') return false;
   const run = () => handle(message);
   const operation = message.type === 'preview' ? run() : queue.then(run);
   if (message.type !== 'preview') queue = operation.catch(() => {});

@@ -48,7 +48,7 @@ test('atomic disk saves and icon garbage collection retain shared icons', async 
 let liveTabs = [], removed = [], blankCreated = 0, navigateDuringCapture = false;
 const noOp = { addListener() {} };
 globalThis.chrome = {
-  sidePanel: { setPanelBehavior: async () => {} },
+  sidePanel: { setPanelBehavior: async () => {}, onOpened: noOp },
   runtime: { id: 'test', onInstalled: noOp, onStartup: noOp, onMessage: noOp, getURL: path => `https://extension.test${path}`, sendMessage: async () => {} },
   tabGroups: { query: async () => [] },
   tabs: {

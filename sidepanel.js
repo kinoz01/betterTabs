@@ -404,6 +404,12 @@ $('#restore-file').onchange = async event => {
   finally { event.target.value = ''; }
 };
 $('#appearance-button').onclick = () => chrome.tabs.create({ url: 'chrome://settings/appearance' });
-chrome.runtime.onMessage.addListener(message => { if (message.type === 'changed') refresh().catch(error => toast(error.message, true)); });
-try { windowId = (await chrome.windows.getCurrent()).id; await refresh(); }
+function focusSearch() {
+  if (!document.querySelector('dialog[open]')) $('#search').focus();
+}
+chrome.runtime.onMessage.addListener(message => {
+  if (message.type === 'changed') refresh().catch(error => toast(error.message, true));
+  if (message.type === 'focusSearch' && message.windowId === windowId) focusSearch();
+});
+try { windowId = (await chrome.windows.getCurrent()).id; focusSearch(); await refresh(); }
 catch (error) { toast(error.message, true); $('#count').textContent = 'Unable to load'; }

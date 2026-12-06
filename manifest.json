@@ -1,12 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Better Tabs — your tab shelf",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Put your tabs away, not your ideas. Save grouped tabs locally and return to them from the side panel.",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "tabs", "tabGroups", "favicon", "unlimitedStorage"],
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "sidepanel.html" },
+  "commands": {
+    "_execute_action": { "suggested_key": { "default": "Alt+X" } }
+  },
   "action": { "default_title": "Toggle Better Tabs", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
   "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
   "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'; img-src 'self' blob: data:; connect-src 'self'" }
