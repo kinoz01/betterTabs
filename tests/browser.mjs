@@ -24,7 +24,7 @@ try {
   let worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const extensionId = new URL(worker.url()).host;
   assert.equal(await worker.evaluate(async () => (await chrome.sidePanel.getPanelBehavior()).openPanelOnActionClick), true);
-  assert.equal(await worker.evaluate(async () => (await chrome.commands.getAll()).find(command => command.name === '_execute_action')?.shortcut), 'Alt+X');
+  assert.equal(await worker.evaluate(async () => (await chrome.commands.getAll()).find(command => command.name === '_execute_action')?.shortcut), 'Alt+C');
   const panel = await context.newPage();
   panel.on('pageerror', error => errors.push(error.message));
   await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);

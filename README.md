@@ -9,7 +9,7 @@ A small, local-only Chrome extension that puts your open tabs into searchable co
 3. Click **Load unpacked** and select the `betterTabs` folder (the folder containing `manifest.json`). No build or npm install is needed to use the extension.
 4. Open Chrome's extensions menu (puzzle icon) and pin **Better Tabs**.
 5. Click the Better Tabs icon to open the panel; click it again to hide it.
-   Press **Alt+X** to toggle it from the keyboard. Search is focused when the panel opens.
+   Press **Alt+C** to toggle it from the keyboard. Search is focused when the panel opens.
 6. For a panel on the **right**, open `chrome://settings/appearance` and set the side panel position to **Right**. Chrome controls this position; extensions cannot force it.
 
 You can also unzip `dist/better-tabs.zip` into a permanent folder and load that folder. Keep the extension folder in place after installing it. This is a local unpacked extension, not a Chrome Web Store listing.
@@ -70,6 +70,6 @@ npm run test:browser
 
 Unit tests cover grouping, URL validation, backups, atomic storage, icon cleanup, keeping/closing tabs, navigation during saving, and storage failures. Browser tests load the real extension in an isolated Chromium profile and exercise import, search, rename, reopen, local favicon display, backup/restore/delete, narrow layout, and persistence after restarting the browser. They do not touch your personal Chrome profile. Screenshots and a test backup are written to `test-results/`.
 
-The toolbar toggle uses Chrome's native `sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`. Alt+X uses a Chrome extension command and can be changed at `chrome://extensions/shortcuts`. The automated tests verify that Chrome registers Alt+X and that the panel focuses search; toolbar clicks, shortcut activation, and right-side positioning are managed by Chrome's UI.
+The toolbar toggle uses Chrome's native `sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`. Alt+C uses a Chrome extension command and can be changed at `chrome://extensions/shortcuts`. The automated tests verify that Chrome registers Alt+C and that the panel focuses search; toolbar clicks, shortcut activation, and right-side positioning are managed by Chrome's UI.
 
 References: [Chrome side panel API](https://developer.chrome.com/docs/extensions/reference/api/sidePanel), [Chrome commands API](https://developer.chrome.com/docs/extensions/reference/api/commands), [Chrome's local favicon API](https://developer.chrome.com/docs/extensions/how-to/ui/favicons).
