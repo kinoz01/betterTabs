@@ -30,6 +30,7 @@ After changing these files, open `chrome://extensions` and click **Reload** on B
 - Duplicate URLs are saved once across the library on new imports. If older collections contain the same URL, importing it again joins those collections and removes duplicate copies. Collections that only happen to contain different pages from the same website are kept separate. If all open tabs are already saved, you can still choose **Close imported tabs** to clear them without adding copies.
 - Click a saved tab to open it. The saved copy stays in the collection.
 - Search titles, URLs, and collection names. Search is focused when the panel opens; press `/` to return to it later.
+- The small shortcut badge under the title shows Chrome's current panel shortcut. Click it to change the binding in Chrome.
 - Click a collection heading to collapse it. Use its `⋮` menu to rename or delete it.
 - Drag a saved tab row to another position or collection. Drag a collection by holding its heading. Keep the pointer near the top or bottom of the panel to scroll while dragging, then release on a distant target. Drop a tab on a collapsed collection to add it at the end. The order is saved on disk and survives a browser restart. For keyboard use, focus a tab or collection heading and press **Alt+↑/↓** to move it.
 - **Open all** opens a collection's links immediately, without confirmation.

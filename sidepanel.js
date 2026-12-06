@@ -404,6 +404,11 @@ $('#restore-file').onchange = async event => {
   finally { event.target.value = ''; }
 };
 $('#appearance-button').onclick = () => chrome.tabs.create({ url: 'chrome://settings/appearance' });
+$('#shortcut-hint').onclick = () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+chrome.commands.getAll().then(commands => {
+  const shortcut = commands.find(command => command.name === '_execute_action')?.shortcut;
+  $('#shortcut-hint').textContent = shortcut || 'Set key';
+}).catch(() => {});
 function focusSearch() {
   if (!document.querySelector('dialog[open]')) $('#search').focus();
 }

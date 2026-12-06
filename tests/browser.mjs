@@ -29,6 +29,7 @@ try {
   panel.on('pageerror', error => errors.push(error.message));
   await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
   await expect(panel.locator('#search')).toBeFocused();
+  await expect(panel.locator('#shortcut-hint')).toHaveText('Alt+C');
   const panelWindowId = await panel.evaluate(async () => (await chrome.windows.getCurrent()).id);
   await panel.locator('#view-all').focus();
   await worker.evaluate(windowId => chrome.runtime.sendMessage({ type: 'focusSearch', windowId }).catch(() => {}), panelWindowId);
@@ -36,6 +37,11 @@ try {
   await expect(panel.locator('#empty')).toContainText('A place for your open tabs.');
   await mkdir('test-results', { recursive: true });
   await panel.screenshot({ path: 'test-results/empty.png' });
+  const shortcutsOpened = context.waitForEvent('page');
+  await panel.locator('#shortcut-hint').click();
+  const shortcutsPage = await shortcutsOpened;
+  await expect(shortcutsPage).toHaveURL(/chrome:\/\/extensions\/shortcuts/);
+  await shortcutsPage.close();
   const first = await context.newPage(); await first.goto(`${origin}/research`);
   const second = await context.newPage(); await second.goto(`${origin}/reading`);
   await worker.evaluate(async () => {
