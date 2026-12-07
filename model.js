@@ -72,9 +72,9 @@ function mergeSavedTabs(target, source) {
 
 // Reuse a saved collection for matching URLs, and for repeat imports from the
 // same website. Collections that already share an imported URL are joined too.
-export function reconcileImport(incoming, existing, { grouping = 'auto', targetGroupId } = {}) {
+export function reconcileImport(incoming, existing, { grouping = 'auto', targetGroupId } = {}, existingLooseUrls = []) {
   const working = new Map(existing.map(group => [group.id, group]));
-  const savedUrls = new Set(existing.flatMap(group => group.tabs.map(tab => tab.url)));
+  const savedUrls = new Set([...existing.flatMap(group => group.tabs.map(tab => tab.url)), ...existingLooseUrls]);
   const changed = new Map();
   const deletedIds = new Set();
   const matchedIds = new Set();
@@ -166,6 +166,15 @@ export function validateBackup(value) {
       aliases: Array.isArray(group.aliases) ? group.aliases.filter(name => typeof name === 'string').slice(0, 100).map(name => name.slice(0, 150)) : [],
       color: 'blue', createdAt: Number.isFinite(group.createdAt) ? group.createdAt : Date.now(),
       ...(Number.isFinite(group.sortOrder) ? { sortOrder: group.sortOrder } : {}), tabs };
+  });
+}
+
+export function validateLooseBackup(value) {
+  if (value?.format !== 'better-tabs' || value.version !== 1 || !Array.isArray(value.groups) || (value.looseTabs !== undefined && !Array.isArray(value.looseTabs))) throw new Error('Choose a Better Tabs backup file.');
+  if ((value.looseTabs?.length || 0) > 100000) throw new Error('This backup has too many tabs.');
+  return (value.looseTabs || []).map(tab => {
+    if (typeof tab.url !== 'string' || tab.url.length > 100000 || !isSaveable(tab.url)) throw new Error('This backup contains an unsupported URL.');
+    return { id: crypto.randomUUID(), url: tab.url, title: String(tab.title || tab.url).slice(0, 2000), pinned: Boolean(tab.pinned), savedAt: Number.isFinite(tab.savedAt) ? tab.savedAt : Date.now(), lastOpenedAt: Number.isFinite(tab.lastOpenedAt) ? tab.lastOpenedAt : null };
   });
 }
 

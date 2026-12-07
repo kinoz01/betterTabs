@@ -1,8 +1,11 @@
-import { buildGroups, eligibleTabs, validateBackup, isStale, reconcileImport } from './model.js';
-import { readAll, readIcon, saveGroups, deleteGroup, clearLibrary } from './db.js';
+import { buildGroups, eligibleTabs, validateBackup, validateLooseBackup, isStale, reconcileImport } from './model.js';
+import { readAll, readLooseTabs, readIcon, saveGroups, saveLooseTabs, deleteGroup, deleteLooseTab, moveLooseToGroup, clearLibrary } from './db.js';
 
 const configure = () => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
 chrome.runtime.onInstalled.addListener(configure);
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.create({ id: 'save-single-tab', title: 'Save tab to Better Tabs', contexts: ['tab'] });
+});
 chrome.runtime.onStartup.addListener(configure);
 configure();
 
@@ -78,7 +81,7 @@ export async function importTabs(options) {
   const native = await chrome.tabGroups.query({});
   const incoming = buildGroups(tabs, native, options);
   const existing = await readAll();
-  const { groups, deletedIds, saved, merged, groupIds } = reconcileImport(incoming, existing, options);
+  const { groups, deletedIds, saved, merged, groupIds } = reconcileImport(incoming, existing, options, (await readLooseTabs()).map(tab => tab.url));
   const knownIds = new Set(existing.map(group => group.id));
   const ordered = existing.filter(group => Number.isFinite(group.sortOrder));
   if (ordered.length) {
@@ -120,11 +123,42 @@ export async function handle(message) {
       const emptyDuplicates = message.options.closeTabs ? await extraNewTabs(message.options) : 0;
       if (!tabs.length) return { count: 0, newCount: 0, emptyDuplicates };
       const incoming = buildGroups(tabs, await chrome.tabGroups.query({}), message.options);
-      const result = reconcileImport(incoming, await readAll(), message.options);
+      const result = reconcileImport(incoming, await readAll(), message.options, (await readLooseTabs()).map(tab => tab.url));
       return { count: tabs.length, newCount: result.saved, mergedCount: result.merged, emptyDuplicates };
     }
     case 'import': return importTabs(message.options);
     case 'importIntoCollection': return importTabs({ ...message.options, grouping: 'existing' });
+    case 'saveSingleTab': {
+      const tab = await chrome.tabs.get(message.tabId);
+      if (!tab || !eligibleTabs([tab], true).length) throw new Error('This tab cannot be saved.');
+      const url = tab.pendingUrl || tab.url;
+      const [groups, loose] = await Promise.all([readAll(), readLooseTabs()]);
+      if (loose.some(saved => saved.url === url) || groups.some(group => group.tabs.some(saved => saved.url === url))) return { saved: false };
+      const saved = { id: crypto.randomUUID(), url, title: tab.title || url, pinned: Boolean(tab.pinned), savedAt: Date.now(), lastOpenedAt: null };
+      await saveLooseTabs([saved], await captureIcons([tab]));
+      return { saved: true };
+    }
+    case 'openLooseTab': {
+      const tab = (await readLooseTabs()).find(item => item.id === message.id);
+      if (!tab) throw new Error('This saved tab no longer exists.');
+      await chrome.tabs.create({ windowId: message.windowId, url: tab.url, active: true });
+      tab.lastOpenedAt = Date.now();
+      await saveLooseTabs([tab]);
+      return { opened: 1 };
+    }
+    case 'removeLooseTab': await deleteLooseTab(message.id); return {};
+    case 'moveLooseTab': {
+      const [groups, loose] = await Promise.all([readAll(), readLooseTabs()]);
+      const group = groups.find(item => item.id === message.targetGroupId);
+      const tab = loose.find(item => item.id === message.id);
+      if (!group || !tab) throw new Error('A saved tab or collection no longer exists.');
+      if (group.tabs.some(item => item.url === tab.url)) return { duplicate: true };
+      const index = message.targetTabId == null ? group.tabs.length : group.tabs.findIndex(item => item.id === message.targetTabId);
+      if (index < 0) throw new Error('The destination tab no longer exists.');
+      group.tabs.splice(index + (message.after ? 1 : 0), 0, tab);
+      await moveLooseToGroup(tab, group);
+      return {};
+    }
     case 'openTabs': {
       const groups = await readAll();
       const group = groups.find(item => item.id === message.groupId);
@@ -146,6 +180,8 @@ export async function handle(message) {
         if (changed) updated.push(savedGroup);
       }
       if (updated.length) await saveGroups(updated);
+      const loose = (await readLooseTabs()).filter(tab => openedUrls.has(tab.url));
+      if (loose.length) { for (const tab of loose) tab.lastOpenedAt = now; await saveLooseTabs(loose); }
       return { opened, failed };
     }
     case 'deleteStale': {
@@ -158,6 +194,8 @@ export async function handle(message) {
         group.tabs = keep;
         await deleteGroup(group.id, keep.length ? group : undefined);
       }
+      const looseIds = new Set(message.tabs.filter(tab => tab.loose).map(tab => tab.tabId));
+      for (const tab of await readLooseTabs()) if (looseIds.has(tab.id) && isStale(tab, { createdAt: tab.savedAt })) { await deleteLooseTab(tab.id); removed++; }
       return { removed };
     }
     case 'rename': {
@@ -170,8 +208,9 @@ export async function handle(message) {
     case 'delete': await deleteGroup(message.id); return {};
     case 'clearLibrary': {
       const groups = await readAll();
+      const loose = await readLooseTabs();
       await clearLibrary();
-      return { removed: groups.reduce((count, group) => count + group.tabs.length, 0) };
+      return { removed: groups.reduce((count, group) => count + group.tabs.length, loose.length) };
     }
     case 'removeTab': {
       const group = (await readAll()).find(item => item.id === message.groupId);
@@ -216,6 +255,7 @@ export async function handle(message) {
     }
     case 'restore': {
       const groups = validateBackup(message.backup);
+      const loose = validateLooseBackup(message.backup);
       const existing = await readAll();
       if (existing.some(group => Number.isFinite(group.sortOrder)) || groups.some(group => Number.isFinite(group.sortOrder))) {
         const all = [...groups, ...existing];
@@ -224,7 +264,10 @@ export async function handle(message) {
       } else {
         await saveGroups(groups);
       }
-      return { count: groups.reduce((sum, group) => sum + group.tabs.length, 0) };
+      const existingUrls = new Set([...(await readAll()).flatMap(group => group.tabs.map(tab => tab.url)), ...(await readLooseTabs()).map(tab => tab.url)]);
+      const additions = loose.filter(tab => { if (existingUrls.has(tab.url)) return false; existingUrls.add(tab.url); return true; });
+      if (additions.length) await saveLooseTabs(additions);
+      return { count: groups.reduce((sum, group) => sum + group.tabs.length, additions.length) };
     }
     default: throw new Error('Unknown action.');
   }
@@ -232,6 +275,12 @@ export async function handle(message) {
 
 // Serialize writes from panels in different windows so imports and edits cannot race.
 let queue = Promise.resolve();
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId !== 'save-single-tab' || !tab?.id) return;
+  const operation = queue.then(() => handle({ type: 'saveSingleTab', tabId: tab.id }));
+  queue = operation.catch(error => console.error('Better Tabs: could not save tab:', error));
+  operation.then(() => chrome.runtime.sendMessage({ type: 'changed' }).catch(() => {}));
+});
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return false;
   if (message.type === 'focusSearch' || message.type === 'changed') return false;

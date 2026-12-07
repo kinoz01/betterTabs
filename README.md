@@ -24,6 +24,7 @@ After changing these files, open `chrome://extensions` and click **Reload** on B
 
 - Click **Import tabs**. Choose the current window or all normal windows, whether to include pinned tabs (off by default), and whether to keep or close the imported tabs. **Close imported tabs** is selected by default.
 - Click **+** for a quick import with no dialog: import from all windows, group automatically, skip pinned tabs, and close imported tabs after saving. These defaults are fixed even if you changed options in the full import dialog.
+- Right-click a Chrome tab and choose **Save tab to Better Tabs** to save just that tab without closing it. Individual saves appear in the separate **History** view, newest first, with their saved time. You can search, reopen, middle-click to remove, or use **Move** to place one in a collection. A URL already saved anywhere is skipped. **Saved** shows your collections; **Unused** reviews collection tabs older than seven days.
 - **Chrome groups + websites** preserves existing Chrome tab group names. Tabs outside Chrome groups are organized by website. On later imports, URLs already saved anywhere are skipped. A new tab joins a saved collection when its import group shares an exact URL with that collection. If there is no exact match, tabs from one website join a saved collection whose tabs are from that same website. Saved collections that already contain the same exact URL are joined when that URL is imported again. The other collection name is shown as **Also from**. It does not infer research topics or read browsing history.
 - **Add to existing collection** lets you choose a saved collection to join. Its name and existing tabs are kept; URLs already saved in any collection are skipped. New links appear first. Before you manually reorder collections, the updated collection moves to the top. After saving, search and the unused-only filter are cleared so the imported tabs are visible. If every link is already saved, a message explains that no duplicates were added.
 - **One named collection** puts this import into one collection with a name you choose.
@@ -36,7 +37,7 @@ After changing these files, open `chrome://extensions` and click **Reload** on B
 - **Open all** opens a collection's links immediately, without confirmation.
 - Middle-click (press the mouse wheel) on a saved tab to remove it immediately from the library. This does not close any matching live browser tab.
 - **Unused** lists saved tabs last opened from Better Tabs more than seven days ago. Never-opened tabs count from their save date. Existing records without opening history count from their original collection date. Opening a URL from Better Tabs resets its age across saved copies; visits made outside the extension are not tracked. Delete individual entries or use **Delete listed tabs** to remove all matching entries after confirmation. Search also filters this view.
-- The settings button provides JSON backup export/restore, a link to Chrome's appearance settings, and **Clear all saved tabs**. Clear removes every saved collection and cached favicon after confirmation; it does not close open browser tabs. Restore adds collections without replacing existing ones. Favicons are local to this installation and are not included in backups.
+- The settings button provides JSON backup export/restore, a link to Chrome's appearance settings, and **Clear all saved tabs**. Backups include collections and uncollected tabs. Clear removes both and their cached favicons after confirmation; it does not close open browser tabs. Restore adds saved links without replacing existing ones. Favicons are local to this installation and are not included in backups.
 
 ## What gets saved
 
@@ -51,6 +52,7 @@ Your saved library survives normal browser and computer restarts. Removing the e
 ## Permissions and privacy
 
 - `tabs`: read the URL/title of open tabs and close the tabs you choose to import.
+- `contextMenus`: add **Save tab to Better Tabs** to Chrome's tab right-click menu.
 - `tabGroups`: preserve existing Chrome group names.
 - `sidePanel`: display the persistent panel and enable the toolbar toggle.
 - `favicon`: read Chrome's local favicon cache.

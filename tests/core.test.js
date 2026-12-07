@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import { buildGroups, eligibleTabs, validateBackup, isSaveable, isStale, reconcileImport } from '../model.js';
-import { database, saveGroups, readAll, readIcon, deleteGroup } from '../db.js';
+import { database, saveGroups, saveLooseTabs, readAll, readLooseTabs, readIcon, deleteGroup } from '../db.js';
 
 const tabs = [
   { id: 1, windowId: 10, url: 'https://example.com/a', title: 'A', groupId: 5, pinned: false },
@@ -47,9 +47,12 @@ test('atomic disk saves and icon garbage collection retain shared icons', async 
 
 let liveTabs = [], removed = [], blankCreated = 0, navigateDuringCapture = false;
 const noOp = { addListener() {} };
+let contextClick, contextMenu;
+const installed = [];
 globalThis.chrome = {
+  contextMenus: { create(menu) { contextMenu = menu; }, onClicked: { addListener(listener) { contextClick = listener; } } },
   sidePanel: { setPanelBehavior: async () => {}, onOpened: noOp },
-  runtime: { id: 'test', onInstalled: noOp, onStartup: noOp, onMessage: noOp, getURL: path => `https://extension.test${path}`, sendMessage: async () => {} },
+  runtime: { id: 'test', onInstalled: { addListener(listener) { installed.push(listener); } }, onStartup: noOp, onMessage: noOp, getURL: path => `https://extension.test${path}`, sendMessage: async () => {} },
   tabGroups: { query: async () => [] },
   tabs: {
     query: async ({ windowId } = {}) => liveTabs.filter(t => windowId === undefined || t.windowId === windowId).map(t => ({ ...t })),
@@ -67,11 +70,48 @@ globalThis.fetch = async () => {
   return { ok: true, arrayBuffer: async () => new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]).buffer };
 };
 const { importTabs, handle } = await import('../background.js');
+test('registers the tab-strip right-click action', () => {
+  installed.forEach(listener => listener());
+  assert.equal(contextMenu.id, 'save-single-tab');
+  assert.deepEqual(contextMenu.contexts, ['tab']);
+  assert.equal(typeof contextClick, 'function');
+});
 async function reset() {
   const db = await database();
-  await new Promise(resolve => { const tx = db.transaction(['groups', 'icons'], 'readwrite'); tx.objectStore('groups').clear(); tx.objectStore('icons').clear(); tx.oncomplete = resolve; });
+  await new Promise(resolve => { const tx = db.transaction(['groups', 'looseTabs', 'icons'], 'readwrite'); tx.objectStore('groups').clear(); tx.objectStore('looseTabs').clear(); tx.objectStore('icons').clear(); tx.oncomplete = resolve; });
   liveTabs = tabs.map(tab => ({ ...tab })); removed = []; blankCreated = 0; navigateDuringCapture = false;
 }
+test('one-tab save stays outside collections, keeps the live tab, and skips duplicates', async () => {
+  await reset();
+  assert.deepEqual(await handle({ type: 'saveSingleTab', tabId: 1 }), { saved: true });
+  assert.equal((await readLooseTabs())[0].url, tabs[0].url);
+  assert.equal((await readAll()).length, 0);
+  assert.equal(removed.length, 0);
+  assert.deepEqual(await handle({ type: 'saveSingleTab', tabId: 1 }), { saved: false });
+  assert.equal((await readLooseTabs()).length, 1);
+  const imported = await importTabs({ scope: 'all', closeTabs: false });
+  assert.equal(imported.saved, 2);
+  assert.equal((await readLooseTabs()).length, 1);
+  assert.ok(!(await readAll()).some(group => group.tabs.some(tab => tab.url === tabs[0].url)));
+});
+test('uncollected tabs sort by saved time and survive backup, moving, and clear', async () => {
+  await reset();
+  await saveLooseTabs([
+    { id: 'old', url: 'https://loose.test/old', title: 'Old', savedAt: 1 },
+    { id: 'new', url: 'https://loose.test/new', title: 'New', savedAt: 2 }
+  ], [['https://loose.test/old', new Blob(['icon'])]]);
+  assert.deepEqual((await readLooseTabs()).map(tab => tab.id), ['new', 'old']);
+  await saveGroups([{ id: 'target', name: 'Target', createdAt: 3, tabs: [{ id: 'existing', url: 'https://target.test' }] }]);
+  await handle({ type: 'moveLooseTab', id: 'new', targetGroupId: 'target' });
+  assert.deepEqual((await readLooseTabs()).map(tab => tab.id), ['old']);
+  assert.ok((await readAll())[0].tabs.some(tab => tab.id === 'new'));
+  const backup = { format: 'better-tabs', version: 1, groups: [], looseTabs: await readLooseTabs() };
+  await handle({ type: 'clearLibrary' });
+  assert.equal((await readLooseTabs()).length, 0);
+  assert.equal(await readIcon('https://loose.test/old'), undefined);
+  assert.deepEqual(await handle({ type: 'restore', backup }), { count: 1 });
+  assert.equal((await readLooseTabs()).length, 1);
+});
 test('clear library removes every saved collection and icon without closing browser tabs', async () => {
   await reset();
   await saveGroups([

@@ -89,7 +89,7 @@ try {
   await panel.locator('input[value=close]').check();
   await panel.locator('#save-button').click();
   await expect(panel.locator('.group')).toHaveCount(2);
-  assert.equal(first.isClosed(), true); assert.equal(second.isClosed(), true); assert.equal(fresh.isClosed(), true);
+  await expect.poll(() => [first, second, fresh].every(page => page.isClosed())).toBe(true);
   await expect(panel.locator('.group').filter({ has: panel.locator('.group-name', { hasText: 'Put away' }) }).locator('.tab-row')).toHaveCount(1);
   const savedIcons = await panel.evaluate(async () => {
     const { readIcon, readAll } = await import('./db.js');
@@ -336,7 +336,48 @@ try {
   await persisted.locator('#settings-button').click();
   await persisted.locator('#restore-file').setInputFiles('test-results/backup.json');
   await expect(persisted.locator('.group')).toHaveCount(2);
-  console.log('PASS: actual extension import/keep/close, one-click quick import defaults, duplicate empty-new-tab cleanup, grouping, search, rename, reopening, local favicons, export/restore/delete, clear library, narrow layout, pinned default, Open all, middle-click removal, unused-tab cleanup, direct dragging with edge scrolling, and persistence after browser restart.');
+  assert.ok((await worker.evaluate(() => chrome.runtime.getManifest().permissions)).includes('contextMenus'));
+  const solo = await context.newPage(); await solo.goto(`${origin}/solo-save`);
+  const soloId = await worker.evaluate(async url => (await chrome.tabs.query({})).find(tab => tab.url === url).id, `${origin}/solo-save`);
+  assert.deepEqual(await persisted.evaluate(tabId => chrome.runtime.sendMessage({ type: 'saveSingleTab', tabId }), soloId), { ok: true, result: { saved: true } });
+  await expect(persisted.locator('#view-all')).toHaveText('Saved');
+  await expect(persisted.locator('#history-section')).toBeHidden();
+  await expect(persisted.locator('#groups .group')).toHaveCount(2);
+  await persisted.locator('#view-history').click();
+  await expect(persisted.locator('#history-section')).toBeVisible();
+  await expect(persisted.locator('#collections-section')).toBeHidden();
+  await expect(persisted.locator('#loose-tabs .tab-row')).toHaveCount(1);
+  await expect(persisted.locator('#loose-count')).toContainText('newest first');
+  await persisted.screenshot({ path: 'test-results/history.png' });
+  await persisted.evaluate(async () => {
+    const { readLooseTabs, saveLooseTabs } = await import('./db.js');
+    const [tab] = await readLooseTabs();
+    tab.savedAt = Date.now() - 8 * 86400000;
+    await saveLooseTabs([tab]);
+    await chrome.runtime.sendMessage({ type: 'changed' }).catch(() => {});
+  });
+  await expect(persisted.locator('#stale-count')).toHaveText('0');
+  await persisted.locator('#view-stale').click();
+  await expect(persisted.locator('#groups .tab-row')).toHaveCount(0);
+  await persisted.locator('#view-history').click();
+  await expect(persisted.locator('#loose-tabs .tab-row')).toHaveCount(1);
+  assert.equal(solo.isClosed(), false);
+  assert.deepEqual(await persisted.evaluate(tabId => chrome.runtime.sendMessage({ type: 'saveSingleTab', tabId }), soloId), { ok: true, result: { saved: false } });
+  await persisted.locator('#search').fill('solo-save');
+  await expect(persisted.locator('#loose-tabs .tab-row')).toHaveCount(1);
+  await persisted.locator('#search').fill('missing-solo');
+  await expect(persisted.locator('#loose-tabs')).toBeHidden();
+  await expect(persisted.locator('#empty')).toContainText('Nothing here');
+  await persisted.locator('#search').fill('');
+  await persisted.locator('#loose-tabs .history-move').click();
+  await expect(persisted.locator('#move-dialog')).toBeVisible();
+  await persisted.locator('#move-form button[type=submit]').click();
+  await expect(persisted.locator('#view-all')).toHaveAttribute('aria-pressed', 'true');
+  await expect(persisted.locator('#history-section')).toBeHidden();
+  await persisted.locator('#view-history').click();
+  await expect(persisted.locator('#empty')).toContainText('Your History is empty');
+  assert.ok((await persisted.evaluate(async () => (await (await import('./db.js')).readAll()).some(group => group.tabs.some(tab => tab.url.endsWith('/solo-save'))))));
+  console.log('PASS: extension import, grouping, backups, clear, drag, unused cleanup, persistence, and separate Saved/Unused/History views.');
 } finally {
   if (context) await context.close();
   server.close();
